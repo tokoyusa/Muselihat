@@ -29,6 +29,9 @@ const ContextCardsModal = lazy(() =>
 const HandoffModal = lazy(() =>
   import('./components/HandoffModal').then((m) => ({ default: m.HandoffModal }))
 );
+const ProxyVpnModal = lazy(() =>
+  import('./components/ProxyVpnModal').then((m) => ({ default: m.ProxyVpnModal }))
+);
 import { ACCENT_PALETTES } from './constants';
 import { I18nProvider } from './i18n';
 import type {
@@ -60,6 +63,7 @@ export const App: React.FC = () => {
   const [contextCardsModalOpen, setContextCardsModalOpen] = useState(false);
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
   const [handoffTargetId, setHandoffTargetId] = useState<string | null>(null);
+  const [proxyVpnModalOpen, setProxyVpnModalOpen] = useState(false);
   const [theaterOpen, setTheaterOpen] = useState(false);
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -91,7 +95,8 @@ export const App: React.FC = () => {
     tasksModalOpen ||
     extensionsModalOpen ||
     contextCardsModalOpen ||
-    handoffModalOpen;
+    handoffModalOpen ||
+    proxyVpnModalOpen;
 
   // Apply resolved theme, language, and Mica attributes to root element
   useEffect(() => {
@@ -144,6 +149,8 @@ export const App: React.FC = () => {
         setContextCardsModalOpen(false);
       } else if (handoffModalOpen) {
         setHandoffModalOpen(false);
+      } else if (proxyVpnModalOpen) {
+        setProxyVpnModalOpen(false);
       }
     };
     window.addEventListener('keydown', onEsc);
@@ -157,6 +164,7 @@ export const App: React.FC = () => {
     extensionsModalOpen,
     contextCardsModalOpen,
     handoffModalOpen,
+    proxyVpnModalOpen,
   ]);
 
   const handleAccelerator = useCallback((cmd: AcceleratorCommand) => {
@@ -599,6 +607,10 @@ export const App: React.FC = () => {
           onOpenContextCards={() =>
             void openModalWithBackdrop(() => setContextCardsModalOpen(true))
           }
+          proxyActive={Boolean(snapshot.settings.globalProxyUrl.trim())}
+          onOpenProxyVpn={() =>
+            void openModalWithBackdrop(() => setProxyVpnModalOpen(true))
+          }
           onToggleSplit={(secondaryId) =>
             void window.museLihat.setSplitEnabled(!snapshot.split.enabled, secondaryId)
           }
@@ -807,6 +819,17 @@ export const App: React.FC = () => {
               cards={snapshot.contextCards ?? []}
               onClose={() => setContextCardsModalOpen(false)}
               onInjectCard={handleInjectContextCard}
+            />
+          )}
+
+          {proxyVpnModalOpen && (
+            <ProxyVpnModal
+              open={proxyVpnModalOpen}
+              accounts={snapshot.accounts}
+              settings={snapshot.settings}
+              onClose={() => setProxyVpnModalOpen(false)}
+              onUpdateSettings={handleUpdateSettings}
+              onUpdateAccount={(id, patch) => window.museLihat.updateAccount(id, patch)}
             />
           )}
         </Suspense>

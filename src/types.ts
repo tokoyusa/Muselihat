@@ -271,6 +271,43 @@ export interface ProxyTestResult {
   error?: string;
 }
 
+export type ProxyProtocol = 'http' | 'https' | 'socks4' | 'socks5';
+
+export interface FreeProxyItem {
+  id: string;
+  ip: string;
+  port: number;
+  protocol: ProxyProtocol;
+  url: string;
+  country?: string;
+  anonymity?: string;
+  latencyMs?: number;
+  uptimePct?: number;
+  source: 'geonode' | 'proxyscrape';
+}
+
+export interface FreeProxyQuery {
+  protocol?: 'all' | 'http' | 'socks4' | 'socks5';
+  country?: string;
+  limit?: number;
+}
+
+export interface FreeProxyResult {
+  ok: boolean;
+  items: FreeProxyItem[];
+  source?: string;
+  fetchedAt: number;
+  error?: string;
+}
+
+export type VpnAppId = 'protonvpn' | 'warp' | 'windscribe' | 'wireguard';
+
+export interface InstalledVpnApp {
+  id: VpnAppId;
+  name: string;
+  installed: boolean;
+}
+
 export interface UpdateState {
   status:
     | 'idle'
@@ -408,6 +445,9 @@ export interface MuseLihatAPI {
   ) => Promise<{ ok: boolean; count: number; error?: string }>;
 
   testProxy: (proxyUrl: string) => Promise<ProxyTestResult>;
+  fetchFreeProxies: (query?: FreeProxyQuery) => Promise<FreeProxyResult>;
+  detectInstalledVpns: () => Promise<InstalledVpnApp[]>;
+  launchVpnApp: (id: VpnAppId) => Promise<{ ok: boolean; error?: string }>;
 
   setPin: (pin: string) => Promise<void>;
   clearPin: () => Promise<void>;

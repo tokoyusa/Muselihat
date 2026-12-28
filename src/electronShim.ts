@@ -14,6 +14,10 @@ import type {
   HandoffContextResult,
   HandoffRequest,
   MuseLihatAPI,
+  FreeProxyItem,
+  FreeProxyQuery,
+  FreeProxyResult,
+  ProxyProtocol,
   ProxyTestResult,
   QuickAskPayload,
   QuickAskSubmitRequest,
@@ -25,6 +29,7 @@ import type {
   SplitState,
   StageBounds,
   UpdateState,
+  VpnAppId,
   WebDavSettingsPublic,
   WebDavUpdateInput,
 } from './types';
@@ -754,9 +759,161 @@ export function installMuseLihatWebShim(): void {
       return { ok: true, count };
     },
 
-    testProxy: async (_proxyUrl: string): Promise<ProxyTestResult> => ({
+    testProxy: async (proxyUrl: string): Promise<ProxyTestResult> => {
+      if (proxyUrl.trim()) {
+        return {
+          ok: false,
+          error: 'Pengujian proxy per akun memerlukan aplikasi desktop MuseLihat (Electron).',
+        };
+      }
+      const start = Date.now();
+      try {
+        const res = await fetch('https://ipwho.is/');
+        const latencyMs = Date.now() - start;
+        if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+        const data = (await res.json()) as {
+          ip?: string;
+          country_code?: string;
+          country?: string;
+          city?: string;
+        };
+        const regionParts = [data.country_code || data.country, data.city].filter(Boolean);
+        return {
+          ok: true,
+          latencyMs,
+          ip: data.ip,
+          region: regionParts.join(' · ') || undefined,
+        };
+      } catch {
+        try {
+          const s2 = Date.now();
+          const res2 = await fetch('https://api.ipify.org?format=json');
+          if (!res2.ok) return { ok: false, error: `HTTP ${res2.status}` };
+          const d2 = (await res2.json()) as { ip?: string };
+          return { ok: true, latencyMs: Date.now() - s2, ip: d2.ip };
+        } catch (err) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Gagal memeriksa IP publik.',
+          };
+        }
+      }
+    },
+
+    fetchFreeProxies: async (query?: FreeProxyQuery): Promise<FreeProxyResult> => {
+      const protocolFilter = query?.protocol ?? 'all';
+      const countryFilter = (query?.country ?? '').trim().toUpperCase();
+      const limit = Math.min(50, Math.max(5, query?.limit ?? 25));
+      const normProto = (raw: string): ProxyProtocol => {
+        const lower = raw.toLowerCase();
+        if (lower === 'socks5' || lower === 'socks4' || lower === 'https') return lower;
+        return 'http';
+      };
+      const validHost = (host: string) => /^[a-zA-Z0-9.-]+$/.test(host) && host.length > 0 && host.length <= 253;
+
+      try {
+        const params = new URLSearchParams({
+          limit: String(limit),
+          page: '1',
+          sort_by: 'lastChecked',
+          sort_type: 'desc',
+        });
+        if (protocolFilter !== 'all') params.set('protocols', protocolFilter);
+        if (countryFilter && countryFilter !== 'ALL') params.set('country', countryFilter);
+
+        const res = await fetch(`https://proxylist.geonode.com/api/proxy-list?${params.toString()}`);
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: Array<{
+              ip?: string;
+              port?: string | number;
+              protocols?: string[];
+              country?: string;
+              anonymityLevel?: string;
+              latency?: number;
+              upTime?: number;
+            }>;
+          };
+          const items: FreeProxyItem[] = [];
+          for (const row of json.data ?? []) {
+            const ip = String(row.ip ?? '').trim();
+            const port = Number(row.port);
+            if (!validHost(ip) || !Number.isInteger(port) || port < 1 || port > 65535) continue;
+            const list = Array.isArray(row.protocols) ? row.protocols : ['http'];
+            const proto =
+              protocolFilter !== 'all' && list.includes(protocolFilter)
+                ? normProto(protocolFilter)
+                : normProto(list[0] ?? 'http');
+            items.push({
+              id: `${proto}-${ip}-${port}`,
+              ip,
+              port,
+              protocol: proto,
+              url: `${proto}://${ip}:${port}`,
+              country: row.country ? String(row.country).toUpperCase() : undefined,
+              anonymity: row.anonymityLevel ? String(row.anonymityLevel) : undefined,
+              latencyMs: typeof row.latency === 'number' ? Math.round(row.latency) : undefined,
+              uptimePct: typeof row.upTime === 'number' ? Math.round(row.upTime) : undefined,
+              source: 'geonode',
+            });
+          }
+          if (items.length > 0) {
+            return { ok: true, items, source: 'GeoNode', fetchedAt: Date.now() };
+          }
+        }
+      } catch {
+        // Fall through to ProxyScrape
+      }
+
+      try {
+        const psProto = protocolFilter === 'all' ? 'http' : protocolFilter;
+        const psCountry = countryFilter && countryFilter !== 'ALL' ? countryFilter : 'all';
+        const url = `https://api.proxyscrape.com/v2/?request=displayproxies&protocol=${encodeURIComponent(
+          psProto
+        )}&timeout=5000&country=${encodeURIComponent(psCountry)}&ssl=all&anonymity=all`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          return { ok: false, items: [], fetchedAt: Date.now(), error: `HTTP ${res.status}` };
+        }
+        const text = await res.text();
+        const proto = normProto(psProto);
+        const items: FreeProxyItem[] = [];
+        for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, limit)) {
+          const [ip, portStr] = line.split(':');
+          const port = Number(portStr);
+          if (!ip || !validHost(ip) || !Number.isInteger(port) || port < 1 || port > 65535) continue;
+          items.push({
+            id: `${proto}-${ip}-${port}`,
+            ip,
+            port,
+            protocol: proto,
+            url: `${proto}://${ip}:${port}`,
+            country: psCountry !== 'all' ? psCountry : undefined,
+            source: 'proxyscrape',
+          });
+        }
+        return items.length > 0
+          ? { ok: true, items, source: 'ProxyScrape', fetchedAt: Date.now() }
+          : {
+              ok: false,
+              items: [],
+              fetchedAt: Date.now(),
+              error: 'Daftar proxy gratis kosong untuk filter ini.',
+            };
+      } catch (err) {
+        return {
+          ok: false,
+          items: [],
+          fetchedAt: Date.now(),
+          error: err instanceof Error ? err.message : 'Gagal mengambil daftar proxy gratis.',
+        };
+      }
+    },
+
+    detectInstalledVpns: async () => [],
+    launchVpnApp: async (_id: VpnAppId) => ({
       ok: false,
-      error: 'Pengujian proxy per akun memerlukan aplikasi desktop MuseLihat.',
+      error: 'Membuka aplikasi VPN lokal hanya tersedia di versi desktop MuseLihat (.exe / macOS).',
     }),
 
     setPin: async (pin: string) => {

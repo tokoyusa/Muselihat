@@ -22,6 +22,8 @@ import {
   Radio,
   RotateCw,
   Search,
+  Shield,
+  ShieldCheck,
   Square,
   Volume2,
   VolumeX,
@@ -61,6 +63,8 @@ interface TitleBarProps {
   onOpenTasks: () => void;
   onOpenExtensions: () => void;
   onOpenContextCards: () => void;
+  proxyActive: boolean;
+  onOpenProxyVpn: () => void;
   onToggleSplit: (secondaryId?: string) => void;
   onCreateTab: () => void;
   onToggleAlwaysOnTop: () => void;
@@ -106,6 +110,8 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onOpenTasks,
   onOpenExtensions,
   onOpenContextCards,
+  proxyActive,
+  onOpenProxyVpn,
   onToggleSplit,
   onCreateTab,
   onToggleAlwaysOnTop,
@@ -564,6 +570,24 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               {contextCardsCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenProxyVpn}
+          title={tr('Pusat VPN & Proxy Gratis', 'Free VPN & Proxy Hub')}
+          className={`${featureBtnBase} ${
+            proxyActive
+              ? 'bg-green-600 border-green-700 text-white shadow-sm ring-2 ring-green-300 dark:ring-green-700'
+              : 'bg-green-100 border-green-300 text-green-900 hover:bg-green-200 dark:bg-green-950/60 dark:border-green-700/70 dark:text-green-200 dark:hover:bg-green-900/70'
+          }`}
+        >
+          {proxyActive ? (
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+          ) : (
+            <Shield className="w-4 h-4 shrink-0" />
+          )}
+          <span>{proxyActive ? tr('Proxy Aktif', 'Proxy On') : tr('VPN / Proxy', 'VPN / Proxy')}</span>
         </button>
 
         <button

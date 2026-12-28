@@ -133,6 +133,9 @@ const api: MuseLihatAPI = {
   ) => ipcRenderer.invoke('extensions:sync-all', targetAccountId, kind),
 
   testProxy: (proxyUrl: string) => ipcRenderer.invoke('proxy:test', proxyUrl),
+  fetchFreeProxies: (query) => ipcRenderer.invoke('proxy:fetch-free', query),
+  detectInstalledVpns: () => ipcRenderer.invoke('vpn:detect'),
+  launchVpnApp: (id) => ipcRenderer.invoke('vpn:launch', id),
 
   setPin: (pin: string) => ipcRenderer.invoke('privacy:set-pin', pin),
   clearPin: () => ipcRenderer.invoke('privacy:clear-pin'),

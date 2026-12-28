@@ -36,7 +36,12 @@ import {
   restoreEnvironment,
   verifyPin,
 } from './privacy';
-import { testProxy } from './proxyTest';
+import {
+  detectInstalledVpns,
+  fetchFreeProxies,
+  launchVpnApp,
+  testProxy,
+} from './proxyTest';
 import { QuickCaptureManager } from './quickCapture';
 import { ConfigStore } from './store';
 import { UpdateService } from './updater';
@@ -798,6 +803,9 @@ function registerIpcHandlers(): void {
   );
 
   ipcMain.handle('proxy:test', (_e, proxyUrl: string) => testProxy(proxyUrl));
+  ipcMain.handle('proxy:fetch-free', (_e, query) => fetchFreeProxies(query));
+  ipcMain.handle('vpn:detect', () => detectInstalledVpns());
+  ipcMain.handle('vpn:launch', (_e, id) => launchVpnApp(id));
 
   ipcMain.handle('privacy:set-pin', (_e, pin: string) => {
     const clean = pin.trim();
